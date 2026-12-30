@@ -8,7 +8,7 @@ RUN npm ci --no-audit --no-fund
 COPY ["src/BloodWatch.Api/ui/", "./"]
 RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["BloodWatch.sln", "./"]
@@ -24,7 +24,7 @@ COPY --from=ui-build /wwwroot/app /src/src/BloodWatch.Api/wwwroot/app
 WORKDIR "/src/src/BloodWatch.Api"
 RUN dotnet publish "BloodWatch.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 RUN apt-get update \

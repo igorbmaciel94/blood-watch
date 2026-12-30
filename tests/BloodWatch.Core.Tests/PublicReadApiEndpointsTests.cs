@@ -564,7 +564,7 @@ public sealed class PublicReadApiEndpointsTests
     private sealed record VersionResponse(string Version, string Commit, string BuildDate);
 
     private sealed class ApiWebApplicationFactory(IReadOnlyDictionary<string, string?>? overrides)
-        : WebApplicationFactory<Program>
+        : WebApplicationFactory<BloodWatch.Api.ApiAssemblyMarker>
     {
         private readonly string _databaseName = $"bloodwatch-api-tests-{Guid.NewGuid():N}";
 

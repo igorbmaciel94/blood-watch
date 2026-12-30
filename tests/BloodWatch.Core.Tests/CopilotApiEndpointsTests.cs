@@ -405,7 +405,7 @@ public sealed class CopilotApiEndpointsTests
         return source;
     }
 
-    private sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class ApiWebApplicationFactory : WebApplicationFactory<BloodWatch.Api.ApiAssemblyMarker>
     {
         private readonly string _databaseName = $"bloodwatch-copilot-tests-{Guid.NewGuid():N}";
         private readonly IReadOnlyDictionary<string, string?> _overrides;

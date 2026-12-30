@@ -21,8 +21,7 @@ public static class PublicReadEndpoints
             .WithName("GetSources")
             .WithSummary("List available data sources.")
             .Produces<SourcesResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/regions", GetRegionsAsync)
             .WithName("GetRegions")
@@ -30,8 +29,7 @@ public static class PublicReadEndpoints
             .Produces<RegionsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/reserves/latest", GetLatestReservesAsync)
             .WithName("GetLatestReserves")
@@ -39,8 +37,7 @@ public static class PublicReadEndpoints
             .Produces<LatestReservesResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/analytics/reserves/deltas", GetReserveDeltasAsync)
             .WithName("GetReserveDeltas")
@@ -48,8 +45,7 @@ public static class PublicReadEndpoints
             .Produces<ReserveDeltasResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/analytics/reserves/top-downgrades", GetTopDowngradesAsync)
             .WithName("GetTopDowngrades")
@@ -57,8 +53,7 @@ public static class PublicReadEndpoints
             .Produces<TopDowngradesResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/analytics/reserves/time-in-status", GetTimeInStatusAsync)
             .WithName("GetTimeInStatus")
@@ -66,8 +61,7 @@ public static class PublicReadEndpoints
             .Produces<TimeInStatusResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/analytics/reserves/unstable-metrics", GetUnstableMetricsAsync)
             .WithName("GetUnstableMetrics")
@@ -75,8 +69,7 @@ public static class PublicReadEndpoints
             .Produces<UnstableMetricsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/institutions", GetInstitutionsAsync)
             .WithName("GetInstitutions")
@@ -84,8 +77,7 @@ public static class PublicReadEndpoints
             .Produces<InstitutionsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/institutions/nearest", GetNearestInstitutionsAsync)
             .WithName("GetNearestInstitutions")
@@ -93,8 +85,7 @@ public static class PublicReadEndpoints
             .Produces<NearestInstitutionsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/sessions", GetSessionsAsync)
             .WithName("GetSessions")
@@ -102,8 +93,7 @@ public static class PublicReadEndpoints
             .Produces<SessionsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
     }

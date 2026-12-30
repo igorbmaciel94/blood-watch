@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 namespace BloodWatch.Api.DependencyInjection;
 
@@ -223,7 +223,7 @@ public static class ApplicationServiceCollectionExtensions
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Components ??= new OpenApiComponents();
-                document.Components.SecuritySchemes ??= new Dictionary<string, OpenApiSecurityScheme>(StringComparer.Ordinal);
+                document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>(StringComparer.Ordinal);
                 document.Servers =
                 [
                     new OpenApiServer
@@ -267,16 +267,7 @@ public static class ApplicationServiceCollectionExtensions
                 {
                     operation.Security.Add(new OpenApiSecurityRequirement
                     {
-                        [
-                            new OpenApiSecurityScheme
-                            {
-                                Reference = new OpenApiReference
-                                {
-                                    Type = ReferenceType.SecurityScheme,
-                                    Id = ApiAuthConstants.BearerSecuritySchemeId,
-                                },
-                            }
-                        ] = []
+                        [new OpenApiSecuritySchemeReference(ApiAuthConstants.BearerSecuritySchemeId, context.Document)] = []
                     });
                 }
 
@@ -284,16 +275,7 @@ public static class ApplicationServiceCollectionExtensions
                 {
                     operation.Security.Add(new OpenApiSecurityRequirement
                     {
-                        [
-                            new OpenApiSecurityScheme
-                            {
-                                Reference = new OpenApiReference
-                                {
-                                    Type = ReferenceType.SecurityScheme,
-                                    Id = ApiAuthConstants.CopilotApiKeySecuritySchemeId,
-                                },
-                            }
-                        ] = []
+                        [new OpenApiSecuritySchemeReference(ApiAuthConstants.CopilotApiKeySecuritySchemeId, context.Document)] = []
                     });
                 }
 

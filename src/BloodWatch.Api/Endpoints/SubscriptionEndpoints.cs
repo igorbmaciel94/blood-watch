@@ -17,8 +17,7 @@ public static class SubscriptionEndpoints
             .WithSummary("List subscriptions.")
             .Produces<SubscriptionsResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status500InternalServerError)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         group.MapPost(string.Empty, CreateSubscriptionAsync)
             .WithName("CreateSubscription")
@@ -27,8 +26,7 @@ public static class SubscriptionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status500InternalServerError)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         group.MapGet("/{id:guid}", GetSubscriptionByIdAsync)
             .WithName("GetSubscriptionById")
@@ -36,8 +34,7 @@ public static class SubscriptionEndpoints
             .Produces<SubscriptionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status500InternalServerError)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         group.MapGet("/{id:guid}/deliveries", GetSubscriptionDeliveriesAsync)
             .WithName("GetSubscriptionDeliveries")
@@ -45,8 +42,7 @@ public static class SubscriptionEndpoints
             .Produces<SubscriptionDeliveriesResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status500InternalServerError)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         group.MapDelete("/{id:guid}", DeleteSubscriptionAsync)
             .WithName("DeleteSubscription")
@@ -54,8 +50,7 @@ public static class SubscriptionEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status500InternalServerError)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         return app;
     }

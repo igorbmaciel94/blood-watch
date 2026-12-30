@@ -25,8 +25,7 @@ public static class CopilotEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapGet("/briefing/daily", GetDailyBriefingAsync)
             .WithName("GetCopilotDailyBriefing")
@@ -34,8 +33,7 @@ public static class CopilotEndpoints
             .Produces<CopilotBriefingResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapGet("/briefing/weekly", GetWeeklyBriefingAsync)
             .WithName("GetCopilotWeeklyBriefing")
@@ -43,8 +41,7 @@ public static class CopilotEndpoints
             .Produces<CopilotBriefingResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return app;
     }

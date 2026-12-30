@@ -29,8 +29,7 @@ public static class SubscriptionAuthEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .WithOpenApi();
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return app;
     }
