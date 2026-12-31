@@ -193,6 +193,66 @@ public sealed class CopilotApiEndpointsTests
     }
 
     [Fact]
+    public async Task DailyBriefing_WithTheSameEvidence_ShouldAskTheModelOnce()
+    {
+        await using var factory = CreateFactory();
+        await SeedAllAsync(factory);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", AdminApiKey);
+        var model = (FakeLLMClient)factory.Services.GetRequiredService<ILLMClient>();
+
+        var first = await client.GetFromJsonAsync<CopilotBriefingResponse>("/api/v1/copilot/briefing/daily");
+        var second = await client.GetFromJsonAsync<CopilotBriefingResponse>("/api/v1/copilot/briefing/daily");
+
+        Assert.Equal(1, model.Calls);
+        // The briefing kept is the one that was written, with the time and the window it was written for.
+        Assert.Equal(first!.Answer.GeneratedAtUtc, second!.Answer.GeneratedAtUtc);
+        Assert.Equal(first.WindowEndUtc, second.WindowEndUtc);
+
+        // The model reads short lines written by the application, not the raw query results.
+        Assert.StartsWith("EVIDENCE\nSOURCE pt-dador-ipst\nCRITICAL NOW", model.LastPrompt, StringComparison.Ordinal);
+        Assert.Contains("\n\nREQUEST: Generate a daily operational briefing", model.LastPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("deliveryId", model.LastPrompt, StringComparison.Ordinal);
+
+        // New data is new evidence, so the briefing is written again.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<BloodWatchDbContext>();
+            var reserve = await dbContext.CurrentReserves.FirstAsync();
+            reserve.StatusKey = "warning";
+            await dbContext.SaveChangesAsync();
+        }
+
+        await client.GetFromJsonAsync<CopilotBriefingResponse>("/api/v1/copilot/briefing/daily");
+        Assert.Equal(2, model.Calls);
+    }
+
+    [Fact]
+    public async Task Copilot_WhenTheModelCannotBeReached_ShouldAnswerWithTheComputedSummary()
+    {
+        await using var factory = CreateFactory();
+        await SeedAllAsync(factory);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Admin-Api-Key", AdminApiKey);
+        var model = (FakeLLMClient)factory.Services.GetRequiredService<ILLMClient>();
+        model.Fails = true;
+
+        using var response = await client.PostAsJsonAsync("/api/v1/copilot/ask", new { question = "What is critical now?", source = SourceKey });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var answer = await response.Content.ReadFromJsonAsync<CopilotAnswerResponse>();
+        Assert.Equal("computed-summary", answer!.Model);
+        Assert.StartsWith("AI summary unavailable, so this is the summary computed by BloodWatch. CRITICAL NOW", answer.ShortAnswer, StringComparison.Ordinal);
+        Assert.NotEmpty(answer.Citations);
+
+        // A computed briefing is not kept: once the model is back, it writes the briefing.
+        var computed = await client.GetFromJsonAsync<CopilotBriefingResponse>("/api/v1/copilot/briefing/daily");
+        Assert.Equal("computed-summary", computed!.Answer.Model);
+        model.Fails = false;
+        var written = await client.GetFromJsonAsync<CopilotBriefingResponse>("/api/v1/copilot/briefing/daily");
+        Assert.Equal("fake-ollama-model", written!.Answer.Model);
+    }
+
+    [Fact]
     public async Task CopilotEndpoints_ShouldBeRateLimited()
     {
         await using var factory = CreateFactory(new Dictionary<string, string?>
@@ -479,11 +539,24 @@ public sealed class CopilotApiEndpointsTests
 
     private sealed class FakeLLMClient : ILLMClient
     {
+        public int Calls { get; private set; }
+
+        public bool Fails { get; set; }
+
+        public string? LastPrompt { get; private set; }
+
         public Task<LLMGenerateResult> GenerateAsync(
             string prompt,
             LLMGenerateOptions options,
             CancellationToken cancellationToken = default)
         {
+            Calls++;
+            LastPrompt = prompt;
+            if (Fails)
+            {
+                throw new LLMClientException("The model cannot be reached.", isTransient: true);
+            }
+
             var payload = new
             {
                 shortAnswer = "Critical reserves were detected in the current snapshot.",

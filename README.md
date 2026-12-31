@@ -69,6 +69,15 @@ When `BloodWatch__Copilot__Enabled=true`, API exposes:
 Copilot is read-only and powered by Ollama (`OLLAMA__BASE_URL`, `OLLAMA__MODEL`).
 The recommended default model is `qwen2.5:0.5b`, with runtime knobs `OLLAMA__KEEP_ALIVE` and `OLLAMA__NUM_CTX`.
 
+With `BloodWatch__Copilot__Provider=Gateway` the Copilot calls an AI Gateway (OpenAI chat completions contract) instead, through `AiGateway__SocketPath` or `AiGateway__BaseUrl`, with the key in `AiGateway__ApiKeyFile`.
+
+How an answer is made, with either provider:
+
+- The application runs the analytics queries and writes the results as short lines of evidence, at most 5,500 characters. Totals, dates and severities are computed by the application, and each section keeps its totals when lines are left out for space.
+- The model explains that evidence in English or Portuguese, following the language of the question. Citations come from the queries, not from the model.
+- A briefing is kept in memory for as long as its evidence stays the same, so opening the page again does not call the model.
+- When the model cannot be reached, the answer is the summary computed by the application and says so (`model: computed-summary`).
+
 ## Production Deployment Model
 
 - Deployment model: direct Docker Compose on VPS.

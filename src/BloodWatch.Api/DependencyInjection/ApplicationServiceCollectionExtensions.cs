@@ -6,6 +6,7 @@ using BloodWatch.Api.Copilot;
 using BloodWatch.Api.Options;
 using BloodWatch.Api.Services;
 using BloodWatch.Copilot;
+using BloodWatch.Copilot.Gateway;
 using BloodWatch.Copilot.Ollama;
 using BloodWatch.Copilot.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -38,6 +39,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddOptions<CopilotOptions>()
             .BindConfiguration(CopilotOptions.SectionName)
             .ValidateOnStart();
+
+        services.AddOptions<GatewayOptions>()
+            .BindConfiguration(GatewayOptions.SectionName);
 
         services.AddOptions<OllamaOptions>()
             .Configure<IConfiguration>((options, config) =>
@@ -105,7 +109,17 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<CopilotAnalyticsTools>();
         services.AddSingleton<CopilotGuardrailEvaluator>();
         services.AddSingleton<CopilotIntentRouter>();
-        services.AddHttpClient<ILLMClient, OllamaLLMClient>();
+        services.AddSingleton<CopilotBriefingCache>();
+
+        // Both clients are registered and the configured provider picks one, so going back is one setting.
+        services.AddHttpClient<OllamaLLMClient>();
+        services.AddHttpClient<GatewayLLMClient>()
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+                GatewayLLMClient.CreateHandler(provider.GetRequiredService<IOptions<GatewayOptions>>().Value));
+        services.AddTransient<ILLMClient>(provider =>
+            provider.GetRequiredService<IOptions<CopilotOptions>>().Value.UsesGateway
+                ? provider.GetRequiredService<GatewayLLMClient>()
+                : provider.GetRequiredService<OllamaLLMClient>());
 
         services.AddAuthentication(options =>
         {

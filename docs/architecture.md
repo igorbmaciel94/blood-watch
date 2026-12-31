@@ -11,7 +11,7 @@ This document describes the current architecture: dador/IPST ingestion, latest-s
 - `BloodWatch.Infrastructure`: EF Core + Npgsql persistence (`BloodWatchDbContext`), entities, and baseline migration.
 - `BloodWatch.Api`: HTTP read/write surface + standardized health/version endpoints + static `/app` subscription UI (including `/app/copilot` internal panel).
 - `BloodWatch.Worker`: Background ingestion, status transition evaluation, and dispatch pipeline.
-- `BloodWatch.Copilot`: Reusable LLM provider abstraction (`ILLMClient`) + Ollama implementation.
+- `BloodWatch.Copilot`: Reusable LLM provider abstraction (`ILLMClient`) with two implementations, Ollama and the AI Gateway. `BloodWatch:Copilot:Provider` picks one.
 
 ## Runtime view
 

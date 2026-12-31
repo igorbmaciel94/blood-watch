@@ -105,6 +105,15 @@ At minimum set:
 - `OLLAMA__KEEP_ALIVE` (recommended default: `2m`)
 - `OLLAMA__NUM_CTX` (recommended default: `4096`)
 - `OLLAMA__MEM_LIMIT` (recommended on constrained hosts, example `2g`)
+
+Copilot through the AI Gateway (optional):
+
+- `BloodWatch__Copilot__Provider` (`Ollama` or `Gateway`; going back to Ollama is this one setting)
+- `AiGateway__SocketPath` (Unix socket that reaches the gateway) or `AiGateway__BaseUrl`
+- `AiGateway__ApiKeyFile` (file with the key of this application; read on every request)
+- `AiGateway__Model` (default `chat-default`), `AiGateway__TimeoutSeconds` (default `90`)
+
+The gateway serves one request at a time. A briefing takes about 25 seconds, and a request from another application waits meanwhile. On a 429 the Copilot waits only when `Retry-After` is at most `AiGateway__MaxRetryAfterSeconds` (default `15`) and otherwise answers with the computed summary.
 - `CADDY_EMAIL`
 - `BLOODWATCH__TELEGRAM_BOT_TOKEN` (if Telegram delivery is enabled)
 

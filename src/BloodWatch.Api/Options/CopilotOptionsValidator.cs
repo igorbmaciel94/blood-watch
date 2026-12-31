@@ -3,9 +3,12 @@ using Microsoft.Extensions.Options;
 
 namespace BloodWatch.Api.Options;
 
-public sealed class CopilotOptionsValidator(IOptions<OllamaOptions> ollamaOptions) : IValidateOptions<CopilotOptions>
+public sealed class CopilotOptionsValidator(
+    IOptions<OllamaOptions> ollamaOptions,
+    IOptions<GatewayOptions> gatewayOptions) : IValidateOptions<CopilotOptions>
 {
     private readonly IOptions<OllamaOptions> _ollamaOptions = ollamaOptions;
+    private readonly IOptions<GatewayOptions> _gatewayOptions = gatewayOptions;
 
     public ValidateOptionsResult Validate(string? name, CopilotOptions options)
     {
@@ -30,15 +33,40 @@ public sealed class CopilotOptionsValidator(IOptions<OllamaOptions> ollamaOption
             errors.Add("BloodWatch:Copilot:DefaultSource is required when Copilot is enabled.");
         }
 
-        var ollama = _ollamaOptions.Value;
-        if (string.IsNullOrWhiteSpace(ollama.BaseUrl))
+        if (options.UsesGateway)
         {
-            errors.Add("Ollama:BaseUrl is required when Copilot is enabled.");
-        }
+            var gateway = _gatewayOptions.Value;
+            if (string.IsNullOrWhiteSpace(gateway.BaseUrl))
+            {
+                errors.Add("AiGateway:BaseUrl is required when the Copilot provider is Gateway.");
+            }
 
-        if (string.IsNullOrWhiteSpace(ollama.Model))
+            if (string.IsNullOrWhiteSpace(gateway.Model))
+            {
+                errors.Add("AiGateway:Model is required when the Copilot provider is Gateway.");
+            }
+
+            if (string.IsNullOrWhiteSpace(gateway.ApiKey) && string.IsNullOrWhiteSpace(gateway.ApiKeyFile))
+            {
+                errors.Add("AiGateway:ApiKey or AiGateway:ApiKeyFile is required when the Copilot provider is Gateway.");
+            }
+        }
+        else if (!string.Equals(options.Provider?.Trim(), CopilotOptions.OllamaProvider, StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add("Ollama:Model is required when Copilot is enabled.");
+            errors.Add("BloodWatch:Copilot:Provider must be Ollama or Gateway.");
+        }
+        else
+        {
+            var ollama = _ollamaOptions.Value;
+            if (string.IsNullOrWhiteSpace(ollama.BaseUrl))
+            {
+                errors.Add("Ollama:BaseUrl is required when Copilot is enabled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(ollama.Model))
+            {
+                errors.Add("Ollama:Model is required when Copilot is enabled.");
+            }
         }
 
         return errors.Count == 0
