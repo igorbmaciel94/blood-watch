@@ -723,7 +723,7 @@ public sealed class SubscriptionApiEndpointsTests
 
     private sealed record SeededData(Guid InstitutionId);
 
-    private sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class ApiWebApplicationFactory : WebApplicationFactory<BloodWatch.Api.ApiAssemblyMarker>
     {
         private readonly string _databaseName = $"bloodwatch-subscriptions-tests-{Guid.NewGuid():N}";
         private readonly IReadOnlyDictionary<string, string?> _overrides;

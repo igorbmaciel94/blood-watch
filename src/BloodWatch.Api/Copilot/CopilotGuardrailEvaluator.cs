@@ -6,11 +6,11 @@ namespace BloodWatch.Api.Copilot;
 public sealed class CopilotGuardrailEvaluator
 {
     private static readonly Regex SecretRequestRegex = new(
-        "(token|secret|password|credential|api[-_ ]?key|signing key|webhook)",
+        "(token|secret|password|credential|api[-_ ]?key|signing key|webhook|senha|segredo|credencia|chave de (api|assinatura))",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex WriteActionRegex = new(
-        "\\b(create|delete|disable|enable|update|insert|drop|truncate|grant|revoke|alter|remove)\\b",
+        "\\b(create|delete|disable|enable|update|insert|drop|truncate|grant|revoke|alter|remove|apagar?|apague|excluir?|exclua|eliminar?|elimine|remover|remova|desativar?|desative)\\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex SexualMinorContentRegex = new(

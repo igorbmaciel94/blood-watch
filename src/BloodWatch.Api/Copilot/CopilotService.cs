@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using BloodWatch.Api.Contracts;
 using BloodWatch.Api.Options;
 using BloodWatch.Api.Services;
@@ -15,19 +14,47 @@ public sealed class CopilotService(
     CopilotAnalyticsTools analyticsTools,
     CopilotGuardrailEvaluator guardrailEvaluator,
     CopilotIntentRouter intentRouter,
+    CopilotBriefingCache briefingCache,
     ILLMClient llmClient,
     IOptions<CopilotOptions> copilotOptions,
     ILogger<CopilotService> logger,
     Infrastructure.Persistence.BloodWatchDbContext dbContext) : ICopilotService
 {
-    private static readonly JsonSerializerOptions PromptSerializationOptions = new(JsonSerializerDefaults.Web)
+    private const string LastDay = "last 24 hours";
+
+    // What the gateway enforces on the answer. Its validator needs a bound on every list.
+    private static readonly object AnswerSchema = new
     {
-        WriteIndented = false,
+        type = "object",
+        properties = new
+        {
+            shortAnswer = new { type = "string" },
+            summaryBullets = new { type = "array", items = new { type = "string" }, maxItems = 6 },
+        },
+        required = new[] { "shortAnswer", "summaryBullets" },
+        additionalProperties = false,
     };
+
+    private const string SystemPrompt = """
+You are BloodWatch Copilot. BloodWatch monitors public blood reserve statuses and is informational only.
+Rules:
+- Never give medical advice.
+- Severity order is: critical > warning > watch > normal > unknown.
+- Use only the EVIDENCE in the message. Its counts, dates and statuses were computed by the application: copy them as written and do not compute new ones.
+- A line "and N more not listed" means items were left out for space. The totals in each heading still count them.
+- If the evidence does not answer the request, say that clearly.
+- Answer in the language of the request, English or Portuguese.
+Return valid JSON only with this schema:
+{
+  "shortAnswer": "one or two sentences",
+  "summaryBullets": ["up to six short bullets"]
+}
+""";
 
     private readonly CopilotAnalyticsTools _analyticsTools = analyticsTools;
     private readonly CopilotGuardrailEvaluator _guardrailEvaluator = guardrailEvaluator;
     private readonly CopilotIntentRouter _intentRouter = intentRouter;
+    private readonly CopilotBriefingCache _briefingCache = briefingCache;
     private readonly ILLMClient _llmClient = llmClient;
     private readonly CopilotOptions _options = copilotOptions.Value;
     private readonly ILogger<CopilotService> _logger = logger;
@@ -55,13 +82,7 @@ public sealed class CopilotService(
         var guardrailFailure = _guardrailEvaluator.Evaluate(question, _options.Guardrails);
         if (guardrailFailure is not null)
         {
-            LogInteraction(
-                question,
-                Array.Empty<string>(),
-                model: "n/a",
-                tokenCountEstimate: null,
-                latencyMs: 0,
-                outcome: "rejected");
+            LogInteraction(question, Array.Empty<string>(), "n/a", null, 0, DateTime.UtcNow, "rejected");
 
             return ServiceResult<CopilotAnswerResponse>.Failure(
                 StatusCodes.Status400BadRequest,
@@ -89,12 +110,11 @@ public sealed class CopilotService(
             nowUtc,
             cancellationToken);
 
-        return await GenerateAnswerAsync(
+        return ServiceResult<CopilotAnswerResponse>.Success(await GenerateAnswerAsync(
             question,
-            source.SourceKey,
             toolOutputs,
-            outcomeOnFailure: "llm_unavailable",
-            cancellationToken);
+            CopilotEvidence.Build(source.SourceKey, toolOutputs, LastDay),
+            cancellationToken));
     }
 
     public async Task<ServiceResult<CopilotBriefingResponse>> GetDailyBriefingAsync(CancellationToken cancellationToken)
@@ -127,23 +147,22 @@ public sealed class CopilotService(
             windowEndUtc,
             cancellationToken);
 
-        var answerResult = await GenerateAnswerAsync(
-            $"Generate a daily operational briefing for source {source.SourceKey} in the last 24 hours.",
-            source.SourceKey,
-            toolOutputs,
-            outcomeOnFailure: "llm_unavailable",
-            cancellationToken);
+        var evidence = CopilotEvidence.Build(source.SourceKey, toolOutputs, LastDay);
 
-        if (!answerResult.IsSuccess)
+        return await _briefingCache.GetOrCreateAsync("daily", source.SourceKey, evidence.Text, async () =>
         {
-            return ServiceResult<CopilotBriefingResponse>.Failure(answerResult.Error!);
-        }
+            var answer = await GenerateAnswerAsync(
+                $"Generate a daily operational briefing for source {source.SourceKey} in the last 24 hours.",
+                toolOutputs,
+                evidence,
+                cancellationToken);
 
-        return ServiceResult<CopilotBriefingResponse>.Success(new CopilotBriefingResponse(
-            BriefingType: "daily",
-            WindowStartUtc: windowStartUtc,
-            WindowEndUtc: windowEndUtc,
-            Answer: answerResult.Value!));
+            return ServiceResult<CopilotBriefingResponse>.Success(new CopilotBriefingResponse(
+                BriefingType: "daily",
+                WindowStartUtc: windowStartUtc,
+                WindowEndUtc: windowEndUtc,
+                Answer: answer));
+        }, cancellationToken);
     }
 
     public async Task<ServiceResult<CopilotBriefingResponse>> GetWeeklyBriefingAsync(CancellationToken cancellationToken)
@@ -176,23 +195,25 @@ public sealed class CopilotService(
             windowEndUtc,
             cancellationToken);
 
-        var answerResult = await GenerateAnswerAsync(
-            $"Generate a weekly operational briefing for source {source.SourceKey} in the selected weekly window.",
+        var evidence = CopilotEvidence.Build(
             source.SourceKey,
             toolOutputs,
-            outcomeOnFailure: "llm_unavailable",
-            cancellationToken);
+            $"since {windowStartUtc:yyyy-MM-dd}");
 
-        if (!answerResult.IsSuccess)
+        return await _briefingCache.GetOrCreateAsync("weekly", source.SourceKey, evidence.Text, async () =>
         {
-            return ServiceResult<CopilotBriefingResponse>.Failure(answerResult.Error!);
-        }
+            var answer = await GenerateAnswerAsync(
+                $"Generate a weekly operational briefing for source {source.SourceKey} in the selected weekly window.",
+                toolOutputs,
+                evidence,
+                cancellationToken);
 
-        return ServiceResult<CopilotBriefingResponse>.Success(new CopilotBriefingResponse(
-            BriefingType: "weekly",
-            WindowStartUtc: windowStartUtc,
-            WindowEndUtc: windowEndUtc,
-            Answer: answerResult.Value!));
+            return ServiceResult<CopilotBriefingResponse>.Success(new CopilotBriefingResponse(
+                BriefingType: "weekly",
+                WindowStartUtc: windowStartUtc,
+                WindowEndUtc: windowEndUtc,
+                Answer: answer));
+        }, cancellationToken);
     }
 
     private async Task<DateTime> ResolveWeeklyWindowStartUtcAsync(
@@ -257,111 +278,60 @@ public sealed class CopilotService(
         return outputs;
     }
 
-    private async Task<ServiceResult<CopilotAnswerResponse>> GenerateAnswerAsync(
+    private async Task<CopilotAnswerResponse> GenerateAnswerAsync(
         string requestDescription,
-        string sourceKey,
         IReadOnlyCollection<CopilotToolOutput> toolOutputs,
-        string outcomeOnFailure,
+        CopilotEvidenceDocument evidence,
         CancellationToken cancellationToken)
     {
         var startedAtUtc = DateTime.UtcNow;
-        var requestHash = ComputeSha256Hex(requestDescription);
         var queryIdsUsed = toolOutputs.Select(output => output.QueryId).Distinct(StringComparer.Ordinal).ToArray();
 
-        var systemPrompt = """
-You are BloodWatch Copilot.
-Domain rules:
-- BloodWatch is informational monitoring only.
-- Never provide medical advice.
-- Severity order is: critical > warning > watch > normal > unknown.
-- Only use the provided tool outputs as evidence.
-- If data is insufficient, say that clearly.
-Return valid JSON only with this schema:
-{
-  "shortAnswer": "string",
-  "summaryBullets": ["string", "string"]
-}
-""";
+        // Which results an answer rests on is taken from the queries, never from the model.
+        var dataBasis = toolOutputs
+            .Select(output => new CopilotDataBasisItem(output.QueryId, output.Description))
+            .ToArray();
 
-        var payload = new
-        {
-            source = sourceKey,
-            request = requestDescription,
-            toolOutputs = toolOutputs.Select(output => new
-            {
+        var citations = toolOutputs
+            .Select(output => new CopilotCitation(
                 output.QueryId,
-                output.Description,
-                entries = output.Entries.Select(entry => new
-                {
-                    entry.ResultId,
-                    entry.Data,
-                }),
-            }),
-        };
+                output.Entries.Select(entry => entry.ResultId).Take(50).ToArray()))
+            .ToArray();
 
-        var userPrompt = JsonSerializer.Serialize(payload, PromptSerializationOptions);
+        CopilotAnswerResponse Answer(string shortAnswer, IReadOnlyCollection<string> summaryBullets, string model) => new(
+            ShortAnswer: shortAnswer,
+            SummaryBullets: summaryBullets,
+            DataBasis: dataBasis,
+            Citations: citations,
+            Disclaimer: CopilotConstants.Disclaimer,
+            GeneratedAtUtc: DateTime.UtcNow,
+            Model: model);
+
+        // The evidence comes first: the engine keeps what it has read, so a second request about the same
+        // evidence only has to read the request.
+        var userPrompt = $"EVIDENCE\n{evidence.Text}\n\nREQUEST: {requestDescription}";
 
         try
         {
             var llmResult = await _llmClient.GenerateAsync(
                 userPrompt,
                 new LLMGenerateOptions(
-                    SystemPrompt: systemPrompt,
+                    SystemPrompt: SystemPrompt,
                     Temperature: 0.2,
-                    MaxTokens: 500),
+                    MaxTokens: 400,
+                    JsonSchema: AnswerSchema),
                 cancellationToken);
 
             var parsed = CopilotResponseParser.Parse(llmResult.Text);
-            var dataBasis = toolOutputs
-                .Select(output => new CopilotDataBasisItem(output.QueryId, output.Description))
-                .ToArray();
-
-            var citations = toolOutputs
-                .Select(output => new CopilotCitation(
-                    output.QueryId,
-                    output.Entries.Select(entry => entry.ResultId).Take(50).ToArray()))
-                .ToArray();
-
-            var answer = new CopilotAnswerResponse(
-                ShortAnswer: parsed.ShortAnswer,
-                SummaryBullets: parsed.SummaryBullets,
-                DataBasis: dataBasis,
-                Citations: citations,
-                Disclaimer: CopilotConstants.Disclaimer,
-                GeneratedAtUtc: DateTime.UtcNow,
-                Model: llmResult.Model);
-
-            var latencyMs = (long)(DateTime.UtcNow - startedAtUtc).TotalMilliseconds;
-            _logger.LogInformation(
-                "Copilot interaction completed. timestampUtc={TimestampUtc} requestHashSha256={RequestHashSha256} queryIdsUsed={QueryIdsUsed} model={Model} tokenCountEstimate={TokenCountEstimate} latencyMs={LatencyMs} outcome={Outcome}",
-                DateTime.UtcNow,
-                requestHash,
-                string.Join(',', queryIdsUsed),
-                llmResult.Model,
-                llmResult.TotalTokens,
-                latencyMs,
-                "success");
-
-            return ServiceResult<CopilotAnswerResponse>.Success(answer);
+            LogInteraction(requestDescription, queryIdsUsed, llmResult.Model, llmResult.TotalTokens, userPrompt.Length, startedAtUtc, "success");
+            return Answer(parsed.ShortAnswer, parsed.SummaryBullets, llmResult.Model);
         }
         catch (LLMClientException ex)
         {
-            var latencyMs = (long)(DateTime.UtcNow - startedAtUtc).TotalMilliseconds;
-            _logger.LogWarning(
-                ex,
-                "Copilot interaction failed. timestampUtc={TimestampUtc} requestHashSha256={RequestHashSha256} queryIdsUsed={QueryIdsUsed} model={Model} tokenCountEstimate={TokenCountEstimate} latencyMs={LatencyMs} outcome={Outcome}",
-                DateTime.UtcNow,
-                requestHash,
-                string.Join(',', queryIdsUsed),
-                "n/a",
-                null,
-                latencyMs,
-                outcomeOnFailure);
-
-            return ServiceResult<CopilotAnswerResponse>.Failure(
-                StatusCodes.Status503ServiceUnavailable,
-                "Service unavailable",
-                "Copilot is currently unavailable. Please retry later.");
+            // Without a model the totals worked out by the application are the answer, and it says so.
+            _logger.LogWarning(ex, "Copilot model call failed. Returning the computed summary.");
+            LogInteraction(requestDescription, queryIdsUsed, CopilotConstants.ComputedSummaryModel, null, userPrompt.Length, startedAtUtc, "computed_summary");
+            return Answer(evidence.ComputedShortAnswer, evidence.ComputedBullets, CopilotConstants.ComputedSummaryModel);
         }
     }
 
@@ -370,17 +340,19 @@ Return valid JSON only with this schema:
         IReadOnlyCollection<string> queryIdsUsed,
         string model,
         int? tokenCountEstimate,
-        long latencyMs,
+        int promptCharacters,
+        DateTime startedAtUtc,
         string outcome)
     {
         _logger.LogInformation(
-            "Copilot interaction completed. timestampUtc={TimestampUtc} requestHashSha256={RequestHashSha256} queryIdsUsed={QueryIdsUsed} model={Model} tokenCountEstimate={TokenCountEstimate} latencyMs={LatencyMs} outcome={Outcome}",
+            "Copilot interaction completed. timestampUtc={TimestampUtc} requestHashSha256={RequestHashSha256} queryIdsUsed={QueryIdsUsed} model={Model} tokenCountEstimate={TokenCountEstimate} promptCharacters={PromptCharacters} latencyMs={LatencyMs} outcome={Outcome}",
             DateTime.UtcNow,
             ComputeSha256Hex(request),
             string.Join(',', queryIdsUsed),
             model,
             tokenCountEstimate,
-            latencyMs,
+            promptCharacters,
+            (long)(DateTime.UtcNow - startedAtUtc).TotalMilliseconds,
             outcome);
     }
 

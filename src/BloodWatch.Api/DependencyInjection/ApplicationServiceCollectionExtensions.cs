@@ -6,6 +6,7 @@ using BloodWatch.Api.Copilot;
 using BloodWatch.Api.Options;
 using BloodWatch.Api.Services;
 using BloodWatch.Copilot;
+using BloodWatch.Copilot.Gateway;
 using BloodWatch.Copilot.Ollama;
 using BloodWatch.Copilot.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -15,7 +16,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 namespace BloodWatch.Api.DependencyInjection;
 
@@ -38,6 +39,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddOptions<CopilotOptions>()
             .BindConfiguration(CopilotOptions.SectionName)
             .ValidateOnStart();
+
+        services.AddOptions<GatewayOptions>()
+            .BindConfiguration(GatewayOptions.SectionName);
 
         services.AddOptions<OllamaOptions>()
             .Configure<IConfiguration>((options, config) =>
@@ -105,7 +109,17 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<CopilotAnalyticsTools>();
         services.AddSingleton<CopilotGuardrailEvaluator>();
         services.AddSingleton<CopilotIntentRouter>();
-        services.AddHttpClient<ILLMClient, OllamaLLMClient>();
+        services.AddSingleton<CopilotBriefingCache>();
+
+        // Both clients are registered and the configured provider picks one, so going back is one setting.
+        services.AddHttpClient<OllamaLLMClient>();
+        services.AddHttpClient<GatewayLLMClient>()
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+                GatewayLLMClient.CreateHandler(provider.GetRequiredService<IOptions<GatewayOptions>>().Value));
+        services.AddTransient<ILLMClient>(provider =>
+            provider.GetRequiredService<IOptions<CopilotOptions>>().Value.UsesGateway
+                ? provider.GetRequiredService<GatewayLLMClient>()
+                : provider.GetRequiredService<OllamaLLMClient>());
 
         services.AddAuthentication(options =>
         {
@@ -223,7 +237,7 @@ public static class ApplicationServiceCollectionExtensions
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Components ??= new OpenApiComponents();
-                document.Components.SecuritySchemes ??= new Dictionary<string, OpenApiSecurityScheme>(StringComparer.Ordinal);
+                document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>(StringComparer.Ordinal);
                 document.Servers =
                 [
                     new OpenApiServer
@@ -267,16 +281,7 @@ public static class ApplicationServiceCollectionExtensions
                 {
                     operation.Security.Add(new OpenApiSecurityRequirement
                     {
-                        [
-                            new OpenApiSecurityScheme
-                            {
-                                Reference = new OpenApiReference
-                                {
-                                    Type = ReferenceType.SecurityScheme,
-                                    Id = ApiAuthConstants.BearerSecuritySchemeId,
-                                },
-                            }
-                        ] = []
+                        [new OpenApiSecuritySchemeReference(ApiAuthConstants.BearerSecuritySchemeId, context.Document)] = []
                     });
                 }
 
@@ -284,16 +289,7 @@ public static class ApplicationServiceCollectionExtensions
                 {
                     operation.Security.Add(new OpenApiSecurityRequirement
                     {
-                        [
-                            new OpenApiSecurityScheme
-                            {
-                                Reference = new OpenApiReference
-                                {
-                                    Type = ReferenceType.SecurityScheme,
-                                    Id = ApiAuthConstants.CopilotApiKeySecuritySchemeId,
-                                },
-                            }
-                        ] = []
+                        [new OpenApiSecuritySchemeReference(ApiAuthConstants.CopilotApiKeySecuritySchemeId, context.Document)] = []
                     });
                 }
 

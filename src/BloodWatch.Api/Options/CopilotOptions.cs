@@ -6,6 +6,15 @@ public sealed class CopilotOptions
 
     public bool Enabled { get; set; } = false;
 
+    /// <summary>Which model service answers: "Ollama" or "Gateway" (the AI Gateway).</summary>
+    public string Provider { get; set; } = OllamaProvider;
+
+    public const string OllamaProvider = "Ollama";
+
+    public const string GatewayProvider = "Gateway";
+
+    public bool UsesGateway => string.Equals(Provider?.Trim(), GatewayProvider, StringComparison.OrdinalIgnoreCase);
+
     public string DefaultSource { get; set; } = "pt-dador-ipst";
 
     public string? AdminApiKey { get; set; }
